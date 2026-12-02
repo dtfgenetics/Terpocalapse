@@ -111,6 +111,20 @@ Current browser prototype location:
 prototypes/web-fps/index.html
 ```
 
+Run the stable slice's deterministic checks from the repository root before
+packaging gameplay changes:
+
+```bash
+node prototypes/web-fps/validate-level.mjs
+node tests/v1-input-scope-smoke.mjs
+node tests/v1-pause-lifecycle-smoke.mjs
+```
+
+The pause lifecycle suite executes the shipped game scripts and input listeners.
+It checks that hiding the tab or losing window focus pauses gameplay, releases
+held keyboard/touch input, and never resumes an already paused game. Returning
+to the game still requires the player's explicit resume action.
+
 ## Asset Workflow
 
 - Create assets in small approved batches.
