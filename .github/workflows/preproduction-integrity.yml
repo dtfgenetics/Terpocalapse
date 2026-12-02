@@ -57,12 +57,14 @@ jobs:
           test -s prototypes/web-fps/visibility-pause-v1.js
           test -s prototypes/web-fps/validate-level.mjs
           test -s tests/v1-input-scope-smoke.mjs
+          test -s tests/v1-pause-lifecycle-smoke.mjs
           node --check prototypes/web-fps/main.js
           node --check prototypes/web-fps/game-data.js
           node --check prototypes/web-fps/visibility-pause-v1.js
           node --check prototypes/web-fps/validate-level.mjs
           node prototypes/web-fps/validate-level.mjs
           node tests/v1-input-scope-smoke.mjs
+          node tests/v1-pause-lifecycle-smoke.mjs
           grep -Fq 'Playable browser vertical slice plus asset-first production.' README.md
           grep -Fq 'visibility-pause-v1.js' prototypes/web-fps/index.html
           grep -Fq "releaseHeldKeyboardControls" prototypes/web-fps/visibility-pause-v1.js
@@ -100,7 +102,7 @@ jobs:
             node --input-type=module --check < "$file"
           done < <(find prototypes/web-fps-v2/src -maxdepth 1 -type f -name '*.js' -print | sort)
           node --check tests/v2-gameplay-smoke.mjs
-          node --experimental-default-type=module tests/v2-gameplay-smoke.mjs
+          node tests/v2-gameplay-smoke.mjs
           grep -Fq 'id="touchControls"' prototypes/web-fps-v2/index.html
           grep -Fq 'id="gameHud"' prototypes/web-fps-v2/index.html
           grep -Fq './hud.css' prototypes/web-fps-v2/index.html
