@@ -82,6 +82,13 @@ assert.ok(openReach.has(`${exit.x},${exit.y}`), 'Extraction must become reachabl
 
 const indexHtml = await readFile(new URL('./index.html', import.meta.url), 'utf8');
 const mobileGameplayCss = await readFile(new URL('./mobile-gameplay-v2.css', import.meta.url), 'utf8');
+const styles = await readFile(new URL('./styles.css', import.meta.url), 'utf8');
+assert.match(styles, /\.hub-back,\.sound-toggle\{min-height:44px/);
+assert.match(styles, /\.touch-right \.small-action\{height:44px/);
+assert.match(styles, /\.touch-right>div:first-child button\{height:44px/);
+assert.match(styles, /@media\(forced-colors:active\)/);
+assert.match(styles, /outline:3px solid Highlight/);
+assert.doesNotMatch(indexHtml, /user-scalable=no|maximum-scale=1/);
 const mainJs = await readFile(new URL('./main.js', import.meta.url), 'utf8');
 assert.match(indexHtml, /\.\/mobile-gameplay-v2\.css/, 'V1 must load the mobile gameplay spacing layer');
 assert.match(mobileGameplayCss, /--terp-mobile-hud-reserve:\s*96px/, 'Mobile layout must reserve at least the 88px canvas HUD band plus spacing');
