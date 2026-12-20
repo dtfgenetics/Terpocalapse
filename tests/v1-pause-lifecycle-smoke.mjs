@@ -5,7 +5,7 @@ import test from 'node:test';
 
 // Exercise the shipped scripts and their actual input listeners without a
 // browser dependency or a writable gameplay/debug hook in the production game.
-function gameHarness() {
+function gameHarness({lockRequest,coarse=false}={}) {
   class KeyboardEvent extends Event {
     constructor(type, options = {}) {
       super(type, options);
@@ -32,6 +32,7 @@ function gameHarness() {
   const heldButtons = ['forward', 'back', 'left', 'right', 'turnLeft', 'turnRight'].map(name => new Element(name));
   const document = Object.assign(new EventTarget(), {
     hidden: false,
+    pointerLockElement:null,
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, new Element());
       return elements.get(id);
@@ -43,14 +44,17 @@ function gameHarness() {
     },
   });
   const window = new EventTarget();
+  const canvas=document.getElementById("game");
+  if(lockRequest)canvas.requestPointerLock=lockRequest;
+  let reloads=0;
   const context = vm.createContext({
     document, window, Event, KeyboardEvent,
     addEventListener: window.addEventListener.bind(window),
     innerWidth: 1000, innerHeight: 700,
     performance: { now: () => 2000 },
-    matchMedia: () => ({ matches: false }),
+    matchMedia: () => ({ matches: coarse }),
     setTimeout: () => 1, clearTimeout() {}, requestAnimationFrame() {},
-    location: { reload() { throw new Error('Unexpected page reload'); } },
+    location: { reload() { reloads++ } },
     localStorage: { getItem: () => null, setItem() {} },
   });
   const data = fs.readFileSync('prototypes/web-fps/game-data.js', 'utf8').replaceAll('export const ', 'const ');
@@ -58,6 +62,11 @@ function gameHarness() {
   vm.runInContext(`${data}\n${main}`, context);
   vm.runInContext(fs.readFileSync('prototypes/web-fps/visibility-pause-v1.js', 'utf8'), context);
   return {
+    lock(value){document.pointerLockElement=value?canvas:null;document.dispatchEvent(new Event("pointerlockchange"))},
+    clickCanvas(button=0){canvas.dispatchEvent(Object.assign(new Event("mousedown"),{button}))},
+    fire(){document.getElementById("touchFire").dispatchEvent(new Event("pointerdown",{cancelable:true}))},
+    reloads:()=>reloads,
+    toast:()=>document.getElementById("toast").textContent,
     read: expression => vm.runInContext(expression, context),
     start: () => document.getElementById('startButton').dispatchEvent(new Event('click')),
     key: code => window.dispatchEvent(new KeyboardEvent('keydown', { code })),
@@ -127,4 +136,60 @@ test('player resume still works through the existing Escape control', () => {
   game.show();
   game.key('Escape');
   assert.equal(game.read('mode'), 'running');
+});
+
+test('blocked pointer lock keeps keyboard aiming available without throwing', async () => {
+  const game=gameHarness({lockRequest:()=>Promise.reject(new Error('Pointer lock denied'))});
+  game.start();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(game.read('mode'),'running');
+  assert.match(game.toast(),/arrow keys/i);
+});
+
+test('synchronous pointer-lock denial is handled',()=>{
+  const game=gameHarness({lockRequest:()=>{throw new Error('Denied')}});
+  game.start();
+  assert.match(game.toast(),/arrow keys/i);
+});
+
+test('losing acquired pointer lock pauses and releases held controls',()=>{
+  const game=gameHarness();
+  game.start();
+  game.lock(true);
+  game.key('KeyW');
+  game.touchForward();
+  game.lock(false);
+  assert.equal(game.read('mode'),'paused');
+  assert.equal(game.read('keysDown.size'),0);
+  assert.equal(game.read('touchState.size'),0);
+  assert.equal(game.forwardActive(),false);
+  game.lock(false);
+  assert.equal(game.read('mode'),'paused');
+});
+
+test('resume click does not fire and right click cannot fire',()=>{
+  const game=gameHarness();
+  game.start();
+  game.key('Escape');
+  game.clickCanvas(2);
+  assert.equal(game.read('mode'),'paused');
+  game.clickCanvas();
+  assert.equal(game.read('mode'),'running');
+  assert.equal(game.read('player.lastShot'),0);
+  game.clickCanvas(2);
+  assert.equal(game.read('player.lastShot'),0);
+});
+
+test('canvas click and touch fire can restart the terminal run',()=>{
+  const desktop=gameHarness();
+  desktop.start();
+  desktop.read('applyDamage(1000)');
+  desktop.clickCanvas();
+  assert.equal(desktop.reloads(),1);
+  const mobile=gameHarness({coarse:true});
+  mobile.start();
+  mobile.read('applyDamage(1000)');
+  mobile.fire();
+  assert.equal(mobile.reloads(),1);
 });

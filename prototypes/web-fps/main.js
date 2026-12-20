@@ -41,11 +41,30 @@ function updateProjectiles(dt){for(let i=projectiles.length-1;i>=0;i--){const p=
 function update(dt){if(mode!=="running")return;updatePlayer(dt);updateEnemies(dt);updateProjectiles(dt);player.special=Math.min(100,player.special+dt*1.6)}
 function render(){drawWorld();drawSprites();drawWeapon();drawHud();if(mode==="paused")statusPanel("PAUSED","Your run is paused","Press Esc, click or tap FIRE to resume");if(mode==="dead")statusPanel("OVERRUN","The Veg Lab swallowed you whole");if(mode==="win")statusPanel("MISSION COMPLETE",`The Veg Lab is secure · Score ${player.score}`)}
 function loop(now){const dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;update(dt);render();requestAnimationFrame(loop)}
-function startGame(){mode="running";overlay.classList.add("hidden");const coarse=matchMedia("(pointer:coarse)").matches||innerWidth<760;touchControls.hidden=!coarse;if(!coarse)canvas.requestPointerLock?.();refreshObjective();tone(330,.09,.02,"sine");showToast("Secure The Veg Lab")}
+function touchMode(){return matchMedia("(pointer:coarse)").matches||innerWidth<760}
+function aimFallback(){if(mode==="running")showToast("Mouse aim unavailable · use Left / Right arrow keys")}
+function requestAimLock(){
+  if(touchMode()||document.pointerLockElement===canvas)return;
+  if(typeof canvas.requestPointerLock!=="function"){aimFallback();return}
+  try{const result=canvas.requestPointerLock();if(result&&typeof result.catch==="function")result.catch(aimFallback)}catch{aimFallback()}
+}
+function pauseGame(){
+  if(mode!=="running")return;
+  mode="paused";keysDown.clear();touchState.clear();
+  document.querySelectorAll("[data-hold].active").forEach(button=>button.classList.remove("active"));
+}
+let aimWasLocked=false;
+document.addEventListener("pointerlockchange",()=>{
+  const locked=document.pointerLockElement===canvas;
+  if(aimWasLocked&&!locked)pauseGame();
+  aimWasLocked=locked;
+});
+document.addEventListener("pointerlockerror",aimFallback);
+function startGame(){if(mode!=="menu")return;mode="running";overlay.classList.add("hidden");touchControls.hidden=!touchMode();refreshObjective();tone(330,.09,.02,"sine");showToast("Secure The Veg Lab");requestAimLock()}
 function cycleWeapon(){const order=["shears","phBlaster","neemCannon"],start=order.indexOf(player.currentWeapon);for(let i=1;i<=order.length;i++){const id=order[(start+i)%order.length];if(player.weapons[id].unlocked){player.currentWeapon=id;showToast(player.weapons[id].name);return}}}
 // Interruption requests may repeat or arrive after the player paused manually.
 // They must never toggle a paused game back into running in the background.
-addEventListener("terpocalypse:pause",()=>{if(mode==="running")mode="paused"});
-addEventListener("resize",resize);addEventListener("keydown",e=>{keysDown.add(e.code);if(e.repeat)return;if(e.code==="Digit1")player.currentWeapon="shears";if(e.code==="Digit2"&&player.weapons.phBlaster.unlocked)player.currentWeapon="phBlaster";if(e.code==="Digit3"&&player.weapons.neemCannon.unlocked)player.currentWeapon="neemCannon";if(e.code==="KeyE")interact();if(e.code==="KeyQ")special();if(e.code==="Enter"&&(mode==="dead"||mode==="win"))location.reload();if(e.code==="Escape"&&(mode==="running"||mode==="paused"))mode=mode==="running"?"paused":"running"});addEventListener("keyup",e=>keysDown.delete(e.code));canvas.addEventListener("mousedown",()=>{if(mode==="paused")mode="running";if(mode==="running")shoot();canvas.requestPointerLock?.()});document.addEventListener("mousemove",e=>{if(document.pointerLockElement===canvas&&mode==="running")player.angle+=e.movementX*.0024});startButton.addEventListener("click",startGame);soundToggle.addEventListener("click",()=>{soundOn=!soundOn;soundToggle.textContent=`Sound ${soundOn?"On":"Off"}`;soundToggle.setAttribute("aria-pressed",String(soundOn));if(soundOn)tone(360,.05,.02)});
-document.querySelectorAll("[data-hold]").forEach(b=>{const name=b.dataset.hold,start=e=>{e.preventDefault();touchState.add(name);b.classList.add("active")},stop=e=>{e.preventDefault();touchState.delete(name);b.classList.remove("active")};b.addEventListener("pointerdown",start);b.addEventListener("pointerup",stop);b.addEventListener("pointercancel",stop);b.addEventListener("pointerleave",stop)});document.getElementById("touchFire").addEventListener("pointerdown",e=>{e.preventDefault();if(mode==="paused")mode="running";shoot()});document.getElementById("touchUse").addEventListener("pointerdown",e=>{e.preventDefault();interact()});document.getElementById("touchBurst").addEventListener("pointerdown",e=>{e.preventDefault();special()});document.getElementById("touchWeapon").addEventListener("pointerdown",e=>{e.preventDefault();cycleWeapon()});
+addEventListener("terpocalypse:pause",pauseGame);
+addEventListener("resize",resize);addEventListener("keydown",e=>{keysDown.add(e.code);if(e.repeat)return;if(e.code==="Digit1")player.currentWeapon="shears";if(e.code==="Digit2"&&player.weapons.phBlaster.unlocked)player.currentWeapon="phBlaster";if(e.code==="Digit3"&&player.weapons.neemCannon.unlocked)player.currentWeapon="neemCannon";if(e.code==="KeyE")interact();if(e.code==="KeyQ")special();if(e.code==="Enter"&&(mode==="dead"||mode==="win"))location.reload();if(e.code==="Escape"){if(mode==="running")pauseGame();else if(mode==="paused"&&!document.hidden)mode="running"}});addEventListener("keyup",e=>keysDown.delete(e.code));canvas.addEventListener("mousedown",e=>{if(e.button!==0||document.hidden||mode==="menu")return;if(mode==="paused"){mode="running";requestAimLock();return}if(mode==="dead"||mode==="win"){location.reload();return}if(mode==="running"){shoot();requestAimLock()}});document.addEventListener("mousemove",e=>{if(document.pointerLockElement===canvas&&mode==="running")player.angle+=e.movementX*.0024});startButton.addEventListener("click",startGame);soundToggle.addEventListener("click",()=>{soundOn=!soundOn;soundToggle.textContent=`Sound ${soundOn?"On":"Off"}`;soundToggle.setAttribute("aria-pressed",String(soundOn));if(soundOn)tone(360,.05,.02)});
+document.querySelectorAll("[data-hold]").forEach(b=>{const name=b.dataset.hold,start=e=>{e.preventDefault();touchState.add(name);b.classList.add("active")},stop=e=>{e.preventDefault();touchState.delete(name);b.classList.remove("active")};b.addEventListener("pointerdown",start);b.addEventListener("pointerup",stop);b.addEventListener("pointercancel",stop);b.addEventListener("pointerleave",stop)});document.getElementById("touchFire").addEventListener("pointerdown",e=>{e.preventDefault();if(document.hidden)return;if(mode==="paused"){mode="running";return}shoot()});document.getElementById("touchUse").addEventListener("pointerdown",e=>{e.preventDefault();interact()});document.getElementById("touchBurst").addEventListener("pointerdown",e=>{e.preventDefault();special()});document.getElementById("touchWeapon").addEventListener("pointerdown",e=>{e.preventDefault();cycleWeapon()});
 resize();refreshObjective();requestAnimationFrame(loop);
