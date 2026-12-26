@@ -578,9 +578,40 @@ function drawProp(prop,sx,bottom,size,now){
   ctx.restore();
 }
 
+function weaponAnchor(){
+  const mobile=touchMode(),hudH=mobile?88:74;
+  const w=player.weapons[player.currentWeapon];
+  const scale=Math.max(0.62,Math.min(1.12,Math.min(width,height)/660));
+  const swX=Math.cos(bobPhase)*bobAmount*10;
+  const swY=Math.abs(Math.sin(bobPhase))*bobAmount*8;
+  const recoilY=weaponRecoil*26;
+  const recoilX=weaponRecoil*10;
+  const dropY=weaponSwitchAnim*85;
+  const offsetX=(w.id==="shears"||(mobile&&(width<520||height<520)))?0:width*0.14;
+  return{
+    w,mobile,hudH,scale,
+    cx:width/2+offsetX+swX+recoilX,
+    baseY:height-hudH-2+swY+recoilY+dropY
+  };
+}
+function weaponBounds(){
+  const {w,hudH,scale,cx,baseY}=weaponAnchor();
+  const halfW=(w.id==="neemCannon"?88:68)*scale;
+  const topH=(w.id==="neemCannon"?178:174)*scale;
+  return{left:cx-halfW-8,right:cx+halfW+8,top:baseY-topH-6,bottom:height,hudTop:height-hudH};
+}
+function labelHitsWeaponOrHud(text,x,y,wBox){
+  if(mode==="menu")return true;
+  if(y>wBox.hudTop-4||y<20)return true;
+  const labelW=(ctx?.measureText?ctx.measureText(text).width:text.length*6.5)+12;
+  const lLeft=x-labelW/2,lRight=x+labelW/2,lTop=y-17,lBottom=y;
+  return lRight>wBox.left&&lLeft<wBox.right&&lBottom>wBox.top&&lTop<wBox.bottom;
+}
+
 function drawSprites(cam){
   if(!ctx?.fillRect)return;
   const now=performance.now(),all=[],horizon=height/2+cam.bobY;
+  const wBox=weaponBounds();
   for(const pr of props)all.push({...pr,renderType:"prop",dist:distance(cam,pr)});
   for(const p of pickups)if(p.active)all.push({...p,renderType:"pickup",dist:distance(cam,p)});
   for(const e of enemies){
@@ -612,7 +643,8 @@ function drawSprites(cam){
       const floorY=horizon+base*0.44;
       const bob=settings.effectsOn?Math.sin(now*0.0045+(o.phase||0))*Math.min(6,size*0.09):0;
       drawPickupGraphic(o,sx,floorY-size*0.48,size,bob);
-      if(dist<185)tinyLabel(o.label,sx,floorY-size*1.08+bob,o.color);
+      const labelY=floorY-size*1.08+bob;
+      if(dist<185&&!labelHitsWeaponOrHud(o.label,sx,labelY,wBox))tinyLabel(o.label,sx,labelY,o.color);
     }else if(o.renderType==="projectile"){
       const r=Math.max(4,Math.min(28,base*0.14));
       const py=horizon+base*0.02;
@@ -636,18 +668,8 @@ function drawSprites(cam){
 
 function drawWeapon(){
   if(mode==="menu"||!ctx?.fillRect)return;
-  const mobile=touchMode(),hudH=mobile?88:74;
-  const w=player.weapons[player.currentWeapon];
+  const {w,cx,baseY,scale}=weaponAnchor();
   const now=performance.now();
-  const scale=Math.max(0.62,Math.min(1.12,Math.min(width,height)/660));
-  const swX=Math.cos(bobPhase)*bobAmount*10;
-  const swY=Math.abs(Math.sin(bobPhase))*bobAmount*8;
-  const recoilY=weaponRecoil*26;
-  const recoilX=weaponRecoil*10;
-  const dropY=weaponSwitchAnim*85;
-  const offsetX=(w.id==="shears"||(mobile&&width<520))?0:width*0.14;
-  const cx=width/2+offsetX+swX+recoilX;
-  const baseY=height-hudH-2+swY+recoilY+dropY;
 
   ctx.save();
   ctx.translate(cx,baseY);
